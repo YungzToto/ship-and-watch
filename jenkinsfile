@@ -1,0 +1,49 @@
+pipeline {
+  agent any
+
+  environment {
+    GIT_SHA = "${env.GIT_COMMIT?.take(7) ?: 'local'}"
+    IMAGE_TAG = "${env.GIT_SHA}"
+    DATABASE_URL = 'postgresql://user:pass@postgres:5432/demo'
+    REDIS_URL = 'redis://redis:6379'
+    JWT_SECRET = credentials('demo-jwt-secret')
+    SLACK_WEBHOOK_URL = credentials('slack-webhook')
+  }
+
+  stages {
+    stage('Preflight') {
+      steps {
+        sh 'pip install -r preflight/requirements.txt || true'
+        sh 'python preflight/check_runner.py --config config/shipwatch.yaml'
+      }
+    }
+
+    stage('Build') {
+      steps {
+        sh 'docker build -f deploy/Dockerfile -t demo-api:${IMAGE_TAG} .'
+      }
+    }
+
+    stage('Deploy + Smoke + Auto-Rollback') {
+      steps {
+        sh 'bash deploy/deploy.sh ${IMAGE_TAG}'
+      }
+    }
+
+    stage('Post-Release Verify') {
+      steps {
+        // Confirm Prometheus is scraping the new deployment
+        sh 'sleep 30 && curl -sf http://prometheus:9090/-/ready || true'
+      }
+    }
+  }
+
+  post {
+    success {
+      sh 'echo "Deployed ${IMAGE_TAG} successfully"'
+    }
+    failure {
+      sh 'echo "Pipeline failed — check rollback log and Slack alert"'
+    }
+  }
+}

@@ -1,0 +1,120 @@
+# ============================================================
+# ship-and-watch configuration
+# A team edits ONLY this file to describe their service.
+# Every section maps to one stage of the pipeline.
+# ============================================================
+
+service:
+  name: demo-api
+  image: demo-api
+  tag: "${GIT_SHA}"            # resolved by Jenkins
+  port: 8000
+  health_endpoint: /healthz
+  metrics_endpoint: /metrics
+
+# ---------- STAGE 1: PRE-RELEASE CHECKS ----------
+preflight:
+  fail_fast: false             # run all checks, then report
+  checks:
+    - type: database
+      name: "Postgres reachable and schema current"
+      connection_url_env: DATABASE_URL
+      min_version: 15
+      required_tables: ["users", "orders"]
+      timeout_seconds: 5
+
+    - type: config
+      name: "Required env vars present"
+      required_env:
+        - DATABASE_URL
+        - REDIS_URL
+        - JWT_SECRET
+      forbidden_values:
+        JWT_SECRET: ["changeme", "dev-secret", ""]
+
+    - type: disk
+      name: "Host disk headroom"
+      path: /
+      min_free_percent: 15
+
+    - type: dependency
+      name: "Redis upstream healthy"
+      url_env: REDIS_URL
+      kind: tcp
+      timeout_seconds: 3
+
+    - type: dependency
+      name: "Auth service healthy"
+      url: "http://auth:9000/healthz"
+      kind: http
+      expect_status: 200
+      timeout_seconds: 3
+
+# ---------- STAGE 2: DEPLOY ----------
+deploy:
+  strategy: rolling            # rolling | recreate
+  target: docker-compose       # docker-compose | kubernetes (future)
+  compose_file: deploy/docker-compose.yml
+  previous_tag_file: .last_good_tag   # written after successful smoke
+  health_timeout_seconds: 60
+
+# ---------- STAGE 3: SMOKE TESTS ----------
+smoke:
+  base_url: "http://localhost:8000"
+  tests:
+    - name: "health endpoint returns 200"
+      method: GET
+      path: /healthz
+      expect_status: 200
+      expect_json_key: status
+      expect_json_value: ok
+
+    - name: "metrics endpoint exposes prometheus format"
+      method: GET
+      path: /metrics
+      expect_status: 200
+      expect_body_contains: "# HELP"
+
+    - name: "can list orders (smoke read)"
+      method: GET
+      path: /api/orders?limit=1
+      expect_status: 200
+
+# ---------- STAGE 4: ROLLBACK ----------
+rollback:
+  enabled: true
+  on_smoke_failure: true
+  restore_previous_tag: true
+  notify:
+    - slack_webhook_env: SLACK_WEBHOOK_URL
+
+# ---------- STAGE 5: POST-RELEASE MONITORING ----------
+monitoring:
+  prometheus:
+    scrape_interval: 15s
+    metrics_path: /metrics
+  grafana:
+    dashboard_title: "demo-api — Ship & Watch"
+    panels:
+      - uptime
+      - latency_p95
+      - error_rate
+      - deploy_history
+  alerts:
+    - name: "ServiceDown"
+      expr: 'up{job="demo-api"} == 0'
+      for: 1m
+      severity: critical
+      summary: "demo-api is down"
+
+    - name: "HighErrorRate"
+      expr: 'sum(rate(http_requests_total{job="demo-api",status=~"5.."}[5m])) / sum(rate(http_requests_total{job="demo-api"}[5m])) > 0.05'
+      for: 2m
+      severity: warning
+      summary: "5xx error rate above 5%"
+
+    - name: "HighLatencyP95"
+      expr: 'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="demo-api"}[5m])) by (le)) > 1.0'
+      for: 3m
+      severity: warning
+      summary: "p95 latency above 1s"

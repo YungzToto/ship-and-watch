@@ -1,0 +1,29 @@
+{
+  "title": "demo-api — Ship & Watch",
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Uptime (up)",
+      "targets": [{ "expr": "up{job=\"demo-api\"}" }]
+    },
+    {
+      "type": "graph",
+      "title": "Latency p95",
+      "targets": [{
+        "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"demo-api\"}[5m])) by (le))"
+      }]
+    },
+    {
+      "type": "graph",
+      "title": "Error rate (5xx)",
+      "targets": [{
+        "expr": "sum(rate(http_requests_total{job=\"demo-api\",status=~\"5..\"}[5m]))"
+      }]
+    },
+    {
+      "type": "table",
+      "title": "Deployment history",
+      "targets": [{ "expr": "deploy_timestamp{job=\"demo-api\"}" }]
+    }
+  ]
+}

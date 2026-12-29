@@ -1,0 +1,28 @@
+groups:
+  - name: ship-and-watch
+    rules:
+      - alert: ServiceDown
+        expr: up{job="demo-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "demo-api is down"
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="demo-api",status=~"5.."}[5m]))
+          / sum(rate(http_requests_total{job="demo-api"}[5m])) > 0.05
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "5xx error rate above 5%"
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket{job="demo-api"}[5m])) by (le)
+          ) > 1.0
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 latency above 1s"
