@@ -26,7 +26,6 @@ How It Works:
 How to Run It Locally:
 1. Run the live demo web interface:
 
-bash:
 pip install -r requirements.txt
 python demo/app.py
 
@@ -34,14 +33,12 @@ python demo/app.py
 
 2. Check readiness from the command line:
 
-bash
 python preflight/check_runner.py --config config/shipwatch.yaml
 
 -> It prints a simple PASS/FAIL list.
 
 3. Deploy and test (with automatic rollback):
 
-bash
 bash deploy/deploy.sh v1.0.0
 
 -> If tests pass, it records v1.0.0 as safe. If tests fail, it restores the previous working version automatically.
