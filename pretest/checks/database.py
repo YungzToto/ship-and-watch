@@ -1,7 +1,6 @@
 """Database readiness check: connectivity, version, required tables."""
 import os
 
-
 def run(cfg: dict):
     url = os.environ.get(cfg.get("connection_url_env", "DATABASE_URL"))
     if not url:
@@ -20,6 +19,7 @@ def run(cfg: dict):
         cur = conn.cursor()
         cur.execute("SELECT version()")
         version_str = cur.fetchone()[0]
+        
         # Extract major version number from "PostgreSQL 16.2 ..."
         major = int(version_str.split()[1].split(".")[0])
         min_v = cfg.get("min_version", 0)
@@ -27,13 +27,16 @@ def run(cfg: dict):
             return False, f"Postgres {major} < required {min_v}", {"major": major}
 
         required = cfg.get("required_tables", [])
+        
         for table in required:
             cur.execute(
                 "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = %s)",
                 (table,),
             )
+            
             if not cur.fetchone()[0]:
                 return False, f"Missing table: {table}", {"missing": table}
         return True, f"Postgres {major} reachable; tables present", {"major": major}
+    
     except Exception as e:
         return False, f"DB connection failed: {e}", {}

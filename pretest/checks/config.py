@@ -1,7 +1,6 @@
 """Config env validation check."""
 import os
 
-
 def run(cfg: dict):
     missing = [k for k in cfg.get("required_env", []) if not os.environ.get(k)]
     if missing:
