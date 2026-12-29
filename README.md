@@ -1,4 +1,4 @@
-# ship-and-watch (Working Prototype)
+# Ship and Watch (Working Prototype)
 
 What to click on when you open the demo:
 -> Deploy Good Release — Watch preflight checks pass, the app deploys itself, smoke tests succeed, and metrics are updated.
