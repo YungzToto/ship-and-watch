@@ -39,7 +39,7 @@ python preflight/check_runner.py --config config/shipwatch.yaml
 
 3. Deploy and test (with automatic rollback):
 
-bash deploy/deploy.sh v1.0.0
+deploy/deployment.sh v1.0.0
 
 -> If tests pass, it records v1.0.0 as safe. If tests fail, it restores the previous working version automatically.
 
