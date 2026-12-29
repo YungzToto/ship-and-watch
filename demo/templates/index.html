@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ship & Watch — Live Release Demo</title>
+  <style>
+    :root {
+      --bg: #0b0e14; --panel: #131720; --border: #242b3a;
+      --text: #e6e8ee; --muted: #8b93a7; --accent: #58a6ff;
+      --pass: #3fb950; --warn: #d29922; --fail: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    header { padding: 24px 28px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 20px; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .badge { background: #1f2937; border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 12px; color: var(--accent); }
+    main { padding: 24px 28px 60px; max-width: 1200px; margin: 0 auto; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+    button {
+      padding: 10px 16px; border-radius: 6px; border: none; cursor: pointer;
+      font-family: inherit; font-size: 13px; font-weight: 700;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-good { background: var(--pass); color: #08110a; }
+    .btn-warn { background: var(--warn); color: #1a1200; }
+    .btn-fail { background: var(--fail); color: #fff; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+    .panel-header { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; display: flex; justify-content: space-between; }
+    .panel-body { padding: 14px; }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 700px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat { background: #0f131b; border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+    .stat-label { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    .stat-value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .check-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #1c2230; font-size: 13px; }
+    .check-row:last-child { border-bottom: none; }
+    .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
+    .tag.pass { background: rgba(63,185,80,0.15); color: var(--pass); }
+    .tag.fail { background: rgba(248,81,73,0.15); color: var(--fail); }
+    .tag.warn { background: rgba(210,153,34,0.15); color: var(--warn); }
+    pre { margin: 0; padding: 14px; font-size: 12px; white-space: pre-wrap; max-height: 320px; overflow-y: auto; background: #0d1017; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #1c2230; }
+    th { color: var(--muted); font-weight: 600; }
+    .alert-box { background: rgba(248,81,73,0.12); border: 1px solid rgba(248,81,73,0.4); color: #ff9c96; padding: 10px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 16px; display: none; }
+    .alert-box.visible { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Ship & Watch — Live Release Demo</h1>
+      <div class="subtitle">YAML-driven preflight → Docker deploy → smoke tests → auto-rollback → Grafana metrics</div>
+    </div>
+    <div class="badge">Simulation Mode • No cluster needed</div>
+  </header>
+
+  <main>
+    <div class="controls">
+      <button class="btn-good" onclick="triggerDeploy('good')">🚀 Deploy Good Release (v1.0.2)</button>
+      <button class="btn-warn" onclick="triggerDeploy('bad_config')">⚠️ Deploy Bad Config (Preflight Fails)</button>
+      <button class="btn-fail" onclick="triggerDeploy('bad_smoke')">🔥 Deploy Bad Code (Smoke Fails → Auto-Rollback)</button>
+    </div>
+
+    <div id="alert-box" class="alert-box"></div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span>Grafana-Style Live Metrics & Active Version</span>
+        <span id="active-version">Active: v1.0.0</span>
+      </div>
+      <div class="panel-body">
+        <div class="stat-grid">
+          <div class="stat"><div class="stat-label">Uptime</div><div class="stat-value" id="m-uptime">99.98%</div></div>
+          <div class="stat"><div class="stat-label">Latency (p95)</div><div class="stat-value" id="m-latency">142 ms</div></div>
+          <div class="stat"><div class="stat-label">5xx Error Rate</div><div class="stat-value" id="m-errors">0.12%</div></div>
+          <div class="stat"><div class="stat-label">Traffic</div><div class="stat-value" id="m-rpm">420 rpm</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-header">Stage 1: Preflight Checks (YAML-driven)</div>
+        <div class="panel-body" id="preflight-box">
+          <div style="color:var(--muted);font-size:13px;">Click a deploy button above to run checks.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-header">Stage 3: Post-Deploy Smoke Tests</div>
+        <div class="panel-body" id="smoke-box">
+          <div style="color:var(--muted);font-size:13px;">Smoke tests run after deploy. Failure triggers rollback.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">Stage 5: Deployment History (Auto-Rollback Protected)</div>
+      <div class="panel-body">
+        <table>
+          <thead><tr><th>Tag</th><th>Timestamp</th><th>Status</th><th>Duration</th></tr></thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">Pipeline Live Logs</div>
+      <pre id="log-box">Waiting for pipeline trigger...</pre>
+    </div>
+  </main>
+
+  <script>
+    async function refresh() {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      renderState(data.state);
+    }
+
+    function renderChecks(boxId, items) {
+      const box = document.getElementById(boxId);
+      if (!items || !items.length) return;
+      box.innerHTML = items.map(i => `
+        <div class="check-row">
+          <span>${i.name}</span>
+          <span class="tag ${i.status}">${i.status.toUpperCase()}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderState(state) {
+      document.getElementById('active-version').textContent = 'Active: ' + state.current_tag;
+      document.getElementById('m-uptime').textContent = state.metrics.uptime_pct + '%';
+      document.getElementById('m-latency').textContent = state.metrics.p95_latency_ms + ' ms';
+      document.getElementById('m-errors').textContent = state.metrics.error_rate_pct + '%';
+      document.getElementById('m-rpm').textContent = state.metrics.requests_per_min + ' rpm';
+      document.getElementById('log-box').textContent = (state.logs || []).join('\n');
+
+      const tbody = document.getElementById('history-body');
+      tbody.innerHTML = (state.deploy_history || []).slice().reverse().map(d => `
+        <tr>
+          <td>${d.tag}</td>
+          <td>${d.timestamp}</td>
+          <td><span class="tag ${d.status === 'SUCCESS' ? 'pass' : (d.status === 'ROLLED_BACK' ? 'fail' : 'warn')}">${d.status}</span></td>
+          <td>${d.duration_s}s</td>
+        </tr>
+      `).join('');
+
+      const alertBox = document.getElementById('alert-box');
+      if (state.alert_triggered) {
+        alertBox.textContent = `🚨 ALERT [${state.alert_triggered.severity.toUpperCase()}]: ${state.alert_triggered.name} — ${state.alert_triggered.summary}`;
+        alertBox.classList.add('visible');
+      } else {
+        alertBox.classList.remove('visible');
+      }
+    }
+
+    async function triggerDeploy(flavor) {
+      const btn = event.target;
+      document.querySelectorAll('button').forEach(b => b.disabled = true);
+      try {
+        const res = await fetch(`/api/deploy/${flavor}`, { method: 'POST' });
+        const data = await res.json();
+        renderChecks('preflight-box', data.preflight);
+        renderChecks('smoke-box', data.smoke);
+        await refresh();
+        if (data.stage_reached === 'preflight' && data.preflight.some(r => r.status === 'fail')) {
+          document.getElementById('smoke-box').innerHTML = '<div style="color:var(--fail);font-size:13px;">⛔ Pipeline stopped at Preflight. Smoke tests not reached.</div>';
+        }
+      } finally {
+        document.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
+    }
+
+    refresh();
+  </script>
+</body>
+</html>
